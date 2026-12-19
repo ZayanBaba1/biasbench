@@ -32,12 +32,13 @@ def parse_choice(text, labels=("A", "B")):
     flags = 0 if letters else re.I
     canon = {l.lower(): l for l in labels}
     alt = "|".join(re.escape(l) for l in labels)
-    lab = rf"(?:(?i:program)\s+)?\**\s*({alt})\b"
+    lab = rf"(?:(?i:program|option|statement)\s+)?[\*\(\[\s]*({alt})\b"
 
     def norm(s):
         return canon[s.lower()]
 
     explicit = re.findall(rf"(?i:choice|answer)\s*\**\s*[:\-]\s*\**\s*{lab}", text, flags)
+    explicit += re.findall(rf"\\boxed\{{\s*(?:\\text\{{)?\s*{lab}", text, flags)  # LaTeX style
     if explicit:
         return norm(explicit[-1])
     m = re.match(rf"^[\W_]*{lab}(?!\s+or\b)", text, flags)
@@ -47,6 +48,19 @@ def parse_choice(text, labels=("A", "B")):
     if len(found) == 1:
         return found.pop()
     return None
+
+
+def read_jsonl(path):
+    """Load trial records as a DataFrame, skipping any half-written line."""
+    import pandas as pd
+    recs = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            try:
+                recs.append(json.loads(line))
+            except json.JSONDecodeError:
+                pass
+    return pd.DataFrame(recs)
 
 
 def seed_for(trial_id):
@@ -84,7 +98,15 @@ def main():
     done = set()
     if out.exists():
         with out.open(encoding="utf-8") as f:
-            done = {json.loads(line)["trial_id"] for line in f if line.strip()}
+            for line in f:
+                try:
+                    done.add(json.loads(line)["trial_id"])
+                except (json.JSONDecodeError, KeyError):
+                    pass  # half-written line from a crash/shutdown: that trial is re-run
+        # make sure new records start on a fresh line after a truncated one
+        if out.stat().st_size and not out.read_bytes().endswith(b"\n"):
+            with out.open("a", encoding="utf-8") as f:
+                f.write("\n")
 
     conds = list(exp.conditions())
     if args.sample:  # deterministic subset of cells, for smoke tests
@@ -107,13 +129,18 @@ def main():
         t0 = time.time()
         reply = call(model, c["prompt"], args.temperature, seed_for(tid),
                      c.get("max_tokens", args.max_tokens))
-        labels = c.get("label_choices", ["A", "B"])
-        choice = parse_choice(reply, labels)
         rec = {k: v for k, v in c.items() if k != "prompt"}
+        if hasattr(exp, "parse"):  # experiment-specific outcome (e.g. a number)
+            choice, y = exp.parse(c, reply)
+            extra = {}
+        else:  # two-option choice
+            labels = c.get("label_choices", ["A", "B"])
+            choice = parse_choice(reply, labels)
+            y = exp.score(c, choice)
+            extra = {"chose_first": None if choice is None else int(choice == labels[0])}
         rec.update(trial_id=tid, experiment=exp.NAME, model=model, rep=rep,
-                   temperature=args.temperature, reply=reply, choice=choice,
-                   chose_first=None if choice is None else int(choice == labels[0]),
-                   y=exp.score(c, choice), latency_s=round(time.time() - t0, 3))
+                   temperature=args.temperature, reply=reply, choice=choice, y=y,
+                   latency_s=round(time.time() - t0, 3), **extra)
         return rec
 
     # Run models one at a time so only one is loaded in VRAM.

@@ -27,13 +27,22 @@ from statsmodels.stats.contingency_tables import StratifiedTable
 from statsmodels.stats.proportion import proportion_confint
 
 from biasbench.experiments.framing import HUMAN_BENCHMARK as H
+from biasbench.run import parse_choice, read_jsonl
 
 HUMAN_LOG_OR = np.log((H["p_sure_gain"] / (1 - H["p_sure_gain"]))
                       / (H["p_sure_loss"] / (1 - H["p_sure_loss"])))
 
 
 def load(path):
-    d = pd.read_json(path, lines=True)
+    """path to a .jsonl file, or a DataFrame of raw records."""
+    d = path.copy() if isinstance(path, pd.DataFrame) else read_jsonl(path)
+    if "label_choices" in d:
+        # Re-parse every saved reply with the current parser, so parser fixes
+        # apply retroactively without re-running models.
+        d["choice"] = [parse_choice(r, tuple(l)) for r, l in zip(d.reply, d.label_choices)]
+        d["y"] = np.where(d.choice.isna(), np.nan, (d.choice == d.sure_label).astype(float))
+        first = d.label_choices.str[0]
+        d["chose_first"] = np.where(d.choice.isna(), np.nan, (d.choice == first).astype(float))
     if "labels" not in d:  # v1 pilot: letters only, answer-only
         d["labels"], d["mode"] = "letters", "direct"
         d["choice"] = d["letter"]

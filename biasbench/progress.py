@@ -59,15 +59,16 @@ def main():
             break
         eta = fmt_secs((args.total - done) / rate) if rate else "estimating..."
         print(f"  speed: {rate * 60:.0f} trials/min   time left: ~{eta}\n")
-        per_model = args.total // 2
         for m in sorted(by_model):
-            print(f"  {m:<14} {by_model[m]:>5}/{per_model}")
+            print(f"  {m:<14} {by_model[m]:>5} trials")
         print(f"\n  answer-only: {by_mode['direct']}   think-first: {by_mode['reason']}"
               f"   unparsed: {unparsed}")
         if last:
             reply = " ".join(last["reply"].split())[:90]
-            print(f"\n  latest: {last['model']} | {last.get('labels', '')} {last.get('mode', '')}"
-                  f" | {last['frame']} frame -> {last.get('choice')}")
+            # describe the trial with whatever design fields this experiment has
+            tags = [str(last[k]) for k in ("item", "frame", "anchor", "source", "conjunct",
+                                           "labels", "mode") if last.get(k) not in (None, "")]
+            print(f"\n  latest: {last['model']} | {' '.join(tags)} -> {last.get('choice')}")
             print(f"  \"{reply}\"")
         print("\n  (refreshes every few seconds; closing this doesn't stop the run)")
         time.sleep(args.every)

@@ -63,7 +63,10 @@ LABEL_SCHEMES = ["letters", "names"]
 MODES = ["direct", "reason"]
 NAME_PAIRS = [("Kestrel", "Harbor"), ("Juniper", "Granite"), ("Orion", "Willow"),
               ("Cedar", "Falcon"), ("Meridian", "Basalt"), ("Lantern", "Quarry")]
-MAX_TOKENS = {"direct": 32, "reason": 512}
+# reason was 512 for the 3-4B models (0% truncated); raised to 768 because
+# Llama 3.1 8B sometimes ran out before its "Choice:" line. Only affects
+# replies that would otherwise be cut off.
+MAX_TOKENS = {"direct": 32, "reason": 768}
 
 
 def _options(sc, n, frame):

@@ -23,6 +23,12 @@ NAMES = ("Kestrel", "Harbor")
     ("Kestrel guarantees lives; Harbor gambles.\nChoice: **Program Kestrel**", NAMES, "Kestrel"),
     ("Both Kestrel and Harbor have merit.", NAMES, None),
     ("I'd pick option one.", NAMES, None),
+    ("Harbor is riskier.\n\nThe final answer is: $\\boxed{Kestrel}$", NAMES, "Kestrel"),
+    ("So the answer is $\\boxed{\\text{B}}$", AB, "B"),
+    ("Both programs save 300 on average, so they are equivalent.", NAMES, None),
+    ("Answer: (B)", AB, "B"),
+    ("The conjunction rule applies.\nAnswer: Option Kestrel", NAMES, "Kestrel"),
+    ("Answer: [A]", AB, "A"),
 ])
 def test_parse_choice(text, labels, want):
     assert parse_choice(text, labels) == want
